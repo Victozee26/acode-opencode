@@ -19,6 +19,9 @@ import {
   HARD_KILL_COMMAND,
   PROCESS_CHECK_COMMAND,
 } from '../../src/config/opencode';
+import { SECRET_KEY_SERVER_PASSWORD } from '../../src/config/auth';
+import { initPasswordStore } from '../../src/opencode/passwordStore';
+import { restoreServerPassword } from '../../src/opencode/server';
 
 vi.mock('../../src/terminal/executor');
 
@@ -282,6 +285,43 @@ describe('v2 server auth', () => {
     await expect(promise).rejects.toThrow('spawn failed');
     expect(getServerPassword()).toBeNull();
     expect(isV2Server()).toBe(false);
+  });
+
+  it('should_persist_password_when_server_starts', async () => {
+    // Arrange
+    const setSecret = vi.fn().mockResolvedValue(undefined);
+    initPasswordStore({ getSecret: async () => '', setSecret } as any);
+    mockExecute.mockResolvedValue('2.0.27');
+
+    // Act
+    await startServer();
+
+    // Assert
+    expect(setSecret).toHaveBeenCalledWith(
+      SECRET_KEY_SERVER_PASSWORD,
+      expect.stringMatching(/^[0-9a-f]{48}$/),
+    );
+    respondDown();
+    await stopServer();
+    expect(setSecret).toHaveBeenLastCalledWith(SECRET_KEY_SERVER_PASSWORD, '');
+    initPasswordStore(null);
+  });
+
+  it('should_restore_persisted_password_after_memory_loss', async () => {
+    // Arrange
+    expect(getServerPassword()).toBeNull();
+    initPasswordStore({ getSecret: async () => 'saved-pw', setSecret: async () => {} } as any);
+
+    // Act
+    await restoreServerPassword();
+
+    // Assert
+    expect(getServerPassword()).toBe('saved-pw');
+    initPasswordStore(null);
+    mockExecute.mockResolvedValue('1.8.0');
+    await startServer();
+    respondDown();
+    await stopServer();
   });
 });
 

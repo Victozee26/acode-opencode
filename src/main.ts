@@ -23,8 +23,15 @@ import {
   stopServer,
   getServerLog,
   getServerPassword,
+  restoreServerPassword,
 } from './opencode/server';
 import { buildAuthTokenUrl } from './opencode/auth';
+import {
+  initPasswordStore,
+  saveEnteredPassword,
+  loadEnteredPassword,
+  clearStoredEnteredPassword,
+} from './opencode/passwordStore';
 import { BASE_URL } from './config/server';
 import { isServerUp, isServerDownConfirmed } from './opencode/health';
 import { checkForUpdates, installUpdate, getInstalledVersion } from './opencode/update';
@@ -92,6 +99,7 @@ export class AcodePlugin {
     setOnHideHeaderChange(() => applyHeaderVisibility());
     this.$page = $page;
     this.ctx = ctx;
+    initPasswordStore(ctx);
     if (ctx) {
       log.info(`init: plugin context available (created_at=${ctx.created_at})`);
     }
@@ -197,6 +205,7 @@ export class AcodePlugin {
     log.info('destroy: tearing down');
     this.stopHealthProbe();
     destroyOrientationListener();
+    initPasswordStore(null);
     setOnHideHeaderChange(() => {});
     this.sideButton?.hide();
     this.sideButton = null;
@@ -373,6 +382,7 @@ export class AcodePlugin {
       this.isRunning = false;
       this.iframeUrl = BASE_URL;
       this.enteredPassword = null;
+      await clearStoredEnteredPassword();
       transition(AppState.Idle);
       this.showToast('Server stopped');
     } catch (err) {
@@ -392,11 +402,13 @@ export class AcodePlugin {
 
   /**
    * Resolves the iframe URL for an already-running server the plugin did not
-   * start. Reuses a held or previously entered password when available;
+   * start. Reuses a held password, a password recovered from ctx secrets
+   * (WebView restart while the server survived), or a previously entered one;
    * otherwise prompts once via the native dialog. Cancel/empty degrades to
    * the plain base URL (manual login in the web UI).
    */
   private async resolveAlreadyRunningUrl(): Promise<string> {
+    await this.restoreKnownPasswords();
     const known = getServerPassword() ?? this.enteredPassword;
     if (known) {
       return buildAuthTokenUrl(known);
@@ -404,9 +416,26 @@ export class AcodePlugin {
     const entered = await this.promptServerPassword();
     if (entered) {
       this.enteredPassword = entered;
+      await saveEnteredPassword(entered);
       return buildAuthTokenUrl(entered);
     }
     return BASE_URL;
+  }
+
+  /**
+   * Recovers persisted passwords after a WebView restart cleared module
+   * memory while the server kept running. No-op when already held.
+   */
+  private async restoreKnownPasswords(): Promise<void> {
+    if (!getServerPassword()) {
+      await restoreServerPassword();
+    }
+    if (!this.enteredPassword) {
+      const stored = await loadEnteredPassword();
+      if (stored) {
+        this.enteredPassword = stored;
+      }
+    }
   }
 
   /**

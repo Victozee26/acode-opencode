@@ -1,5 +1,8 @@
 # Changelogs
 
+## 0.3.1
+- Server password survives Acode restarts
+
 ## 0.3.0
 - V2 compactable and still backward compactable with V1
 - V1 installs keep working unchanged pressing Update migrates V1 to V2.

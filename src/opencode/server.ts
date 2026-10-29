@@ -14,13 +14,19 @@ import { PORT, HOSTNAME, SERVER_PASSWORD_ENV } from '../config/server';
 import { createLogger } from '../logger';
 import { isServerUp } from './health';
 import { generatePassword, getInstalledMajor, needsPairing } from './auth';
+import {
+  saveServerPassword,
+  loadServerPassword,
+  clearStoredServerPassword,
+} from './passwordStore';
 
 const log = createLogger('server');
 
 let serverUuid: string | null = null;
 
 // Per-launch V2 serve password (null on V1 servers, which run without auth).
-// Generated fresh on every start, kept in memory only, cleared on stop.
+// Generated fresh on every start, mirrored to ctx secrets (see passwordStore)
+// so it survives WebView restarts, cleared on stop.
 let serverPassword: string | null = null;
 
 // Major version of the CLI that launched the current server (null when the
@@ -61,9 +67,24 @@ export function isV2Server(): boolean {
   return serverPassword !== null || (serverMajor !== null && needsPairing(serverMajor));
 }
 
-function clearServerAuth(): void {
+async function clearServerAuth(): Promise<void> {
   serverPassword = null;
   serverMajor = null;
+  await clearStoredServerPassword();
+}
+
+/**
+ * Restores a persisted server password into memory after a WebView restart
+ * killed module state while the server kept running. No-op when a password
+ * is already held or none was persisted. Never rejects.
+ */
+export async function restoreServerPassword(): Promise<void> {
+  if (serverPassword) return;
+  const saved = await loadServerPassword();
+  if (saved) {
+    serverPassword = saved;
+    log.info('restoreServerPassword: recovered persisted password');
+  }
 }
 
 export function buildStartCommand(password: string | null): string {
@@ -108,8 +129,11 @@ export async function startServer(): Promise<void> {
 
     serverUuid = bg.uuid;
     log.info(`startServer: BackgroundExecutor started, uuid=${serverUuid}`);
+    if (serverPassword) {
+      await saveServerPassword(serverPassword);
+    }
   } catch (err) {
-    clearServerAuth();
+    await clearServerAuth();
     throw err;
   }
 }
@@ -186,7 +210,7 @@ export async function stopServer(): Promise<void> {
   if (softDown) {
     log.info('stopServer: server stopped');
     serverUuid = null;
-    clearServerAuth();
+    await clearServerAuth();
     ringBuffer.length = 0;
     return;
   }
@@ -200,7 +224,7 @@ export async function stopServer(): Promise<void> {
 
   const hardDown = await pollUntilDown(STOP_POLL_TIMEOUT);
   serverUuid = null;
-  clearServerAuth();
+  await clearServerAuth();
   ringBuffer.length = 0;
 
   if (hardDown) {

@@ -12,7 +12,9 @@ import {
   HEALTH_CONNECTION_LOST_MESSAGE,
 } from '../src/config/health';
 import { BASE_URL } from '../src/config/server';
+import { SECRET_KEY_ENTERED_PASSWORD } from '../src/config/auth';
 import { buildAuthTokenUrl } from '../src/opencode/auth';
+import { initPasswordStore } from '../src/opencode/passwordStore';
 
 vi.mock('../src/opencode/install');
 vi.mock('../src/opencode/server');
@@ -44,6 +46,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   vi.useRealTimers();
   stateModule.reset();
+  initPasswordStore(null);
   mockGetSettingsSchema.mockReturnValue({ list: [] } as any);
   (updateModule.checkForUpdates as any).mockResolvedValue(null);
   mockGetRuntimeVersions.mockResolvedValue({ node: '?', npm: '?' });
@@ -224,6 +227,7 @@ describe('startFlow', () => {
     mockCheckInstalled.mockResolvedValue(true);
     mockIsServerUp.mockResolvedValue(true);
     mockGetServerPassword.mockReturnValueOnce('held-pw');
+    mockGetServerPassword.mockReturnValueOnce('held-pw');
     const promptMock = vi.fn();
     (globalThis as any).acode.prompt = promptMock;
     const plugin = makePlugin();
@@ -234,6 +238,43 @@ describe('startFlow', () => {
     // Assert
     expect(promptMock).not.toHaveBeenCalled();
     expect((plugin as any).iframeUrl).toBe(buildAuthTokenUrl('held-pw'));
+  });
+
+  it('should_restore_entered_password_without_prompting', async () => {
+    // Arrange
+    mockCheckInstalled.mockResolvedValue(true);
+    mockIsServerUp.mockResolvedValue(true);
+    mockGetServerPassword.mockReturnValue(undefined);
+    initPasswordStore({ getSecret: async () => 'stored-pw', setSecret: async () => {} } as any);
+    const promptMock = vi.fn();
+    (globalThis as any).acode.prompt = promptMock;
+    const plugin = makePlugin();
+
+    // Act
+    await (plugin as any).startFlow();
+
+    // Assert
+    expect(promptMock).not.toHaveBeenCalled();
+    expect((plugin as any).iframeUrl).toBe(buildAuthTokenUrl('stored-pw'));
+    expect((plugin as any).enteredPassword).toBe('stored-pw');
+  });
+
+  it('should_persist_entered_password_on_prompt', async () => {
+    // Arrange
+    mockCheckInstalled.mockResolvedValue(true);
+    mockIsServerUp.mockResolvedValue(true);
+    mockGetServerPassword.mockReturnValue(undefined);
+    const setSecret = vi.fn().mockResolvedValue(undefined);
+    initPasswordStore({ getSecret: async () => '', setSecret } as any);
+    (globalThis as any).acode.prompt = vi.fn().mockResolvedValue('typed-pw');
+    const plugin = makePlugin();
+
+    // Act
+    await (plugin as any).startFlow();
+
+    // Assert
+    expect(setSecret).toHaveBeenCalledWith(SECRET_KEY_ENTERED_PASSWORD, 'typed-pw');
+    expect((plugin as any).iframeUrl).toBe(buildAuthTokenUrl('typed-pw'));
   });
 });
 
