@@ -21,6 +21,7 @@ import {
   setIframeScale,
   createCustomHeader,
   createErrorDisplay,
+  createDebugDisplay,
   FabAction,
   UpdateBannerConfig,
 } from './components';
@@ -38,6 +39,7 @@ export interface RenderActions {
   onUpdateClick?: () => void;
   onCancelUpdate?: () => void;
   onReinstall?: () => void;
+  onDebug?: () => void;
 }
 
 const log = createLogger('ui');
@@ -64,6 +66,7 @@ const STYLESHEETS = [
   'styles/headerBar.css',
   'styles/spinner.css',
   'styles/errorDisplay.css',
+  'styles/debugDisplay.css',
   'styles/iframe.css',
   'styles/ready.css',
   'styles/confirmModal.css',
@@ -184,6 +187,7 @@ const STATUS_MESSAGES: Record<string, string> = {
   [AppState.Installing]: 'Installing OpenCode\u2026',
   [AppState.CheckingServer]: 'Checking server status\u2026',
   [AppState.StartingServer]: 'Starting OpenCode server\u2026',
+  [AppState.Debugging]: 'Running diagnostics\u2026',
 };
 
 /**
@@ -216,6 +220,7 @@ export function render(
       { id: 'start', label: 'Start Server', onClick: actions.start },
       { id: 'restart', label: 'Restart Server', onClick: actions.restart },
       { id: 'stop', label: 'Stop Server', onClick: actions.stop },
+      { id: 'debug', label: 'Run Diagnostics', onClick: () => actions.onDebug?.() },
       { id: 'reinstall', label: 'Reinstall OpenCode', onClick: () => actions.onReinstall?.() },
     ];
     const banner = buildUpdateBanner(actions);
@@ -237,6 +242,7 @@ export function render(
     case AppState.Installing:
     case AppState.CheckingServer:
     case AppState.StartingServer:
+    case AppState.Debugging:
       renderLoading(pageContent!, state);
       break;
 
@@ -246,6 +252,10 @@ export function render(
 
     case AppState.Error:
       renderError(pageContent!, context, actions);
+      break;
+
+    case AppState.Debug:
+      renderDebug(pageContent!, context, actions);
       break;
   }
 
@@ -318,6 +328,15 @@ function renderError(
   activeErrorLogTail = context.error?.logTail ?? '';
   const display = createErrorDisplay(context, actions.start);
   activeErrorLog = display.querySelector<HTMLPreElement>('.opencode-error-log');
+  container.appendChild(display);
+}
+
+function renderDebug(
+  container: HTMLElement,
+  context: StateContext,
+  actions: RenderActions,
+): void {
+  const display = createDebugDisplay(context.debugOutput ?? '', () => actions.onDebug?.());
   container.appendChild(display);
 }
 

@@ -5,6 +5,7 @@ import {
   resetSettingsCache,
   getLogLevel,
   setOnLogLevelChange,
+  getDebugMode,
 } from '../src/settings';
 import {
   DEFAULT_IFRAME_SCALE,
@@ -14,6 +15,8 @@ import {
   SETTINGS_KEY_LOG_LEVEL,
   DEFAULT_LOG_LEVEL,
   SETTINGS_KEY_HIDE_HEADER_IN_LANDSCAPE,
+  SETTINGS_KEY_DEBUG_MODE,
+  DEFAULT_DEBUG_MODE,
 } from '../src/config/settings';
 
 vi.mock('../src/logger', async () => {
@@ -40,13 +43,13 @@ beforeEach(() => {
 });
 
 describe('getSettingsSchema', () => {
-  it('should_return_3_entries_when_called', () => {
+  it('should_return_4_entries_when_called', () => {
     // Arrange
     // Act
     const schema = getSettingsSchema();
 
     // Assert
-    expect(schema.list).toHaveLength(3);
+    expect(schema.list).toHaveLength(4);
   });
 
   it('should_contain_expected_keys_when_called', () => {
@@ -61,6 +64,7 @@ describe('getSettingsSchema', () => {
       SETTINGS_KEY_IFRAME_SCALE,
       SETTINGS_KEY_LOG_LEVEL,
       SETTINGS_KEY_HIDE_HEADER_IN_LANDSCAPE,
+      SETTINGS_KEY_DEBUG_MODE,
     ]);
   });
 });
@@ -222,6 +226,41 @@ describe('getLogLevel', () => {
 
     // Assert
     expect(level).toBe('debug');
+  });
+});
+
+describe('getDebugMode', () => {
+  it('should_return_default_when_settings_returns_null', () => {
+    // Arrange
+    mockSettingsGet.mockReturnValue(null);
+
+    // Act
+    const debug = getDebugMode();
+
+    // Assert
+    expect(debug).toBe(DEFAULT_DEBUG_MODE);
+  });
+
+  it('should_return_true_when_settings_returns_true', () => {
+    // Arrange
+    mockSettingsGet.mockReturnValue(true);
+
+    // Act
+    const debug = getDebugMode();
+
+    // Assert
+    expect(debug).toBe(true);
+  });
+
+  it('should_update_cached_value_when_cb_fires', () => {
+    // Arrange
+    const schema = getSettingsSchema();
+
+    // Act
+    schema.cb(SETTINGS_KEY_DEBUG_MODE, true);
+
+    // Assert
+    expect(getDebugMode()).toBe(true);
   });
 });
 

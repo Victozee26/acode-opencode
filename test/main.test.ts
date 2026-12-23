@@ -7,6 +7,7 @@ import * as healthModule from '../src/opencode/health';
 import * as settingsModule from '../src/settings';
 import * as updateModule from '../src/opencode/update';
 import * as diagnosticsModule from '../src/opencode/diagnostics';
+import * as debugModule from '../src/opencode/debug';
 import {
   HEALTH_PROBE_INTERVAL,
   HEALTH_CONNECTION_LOST_MESSAGE,
@@ -22,6 +23,7 @@ vi.mock('../src/opencode/health');
 vi.mock('../src/settings');
 vi.mock('../src/opencode/update');
 vi.mock('../src/opencode/diagnostics');
+vi.mock('../src/opencode/debug');
 vi.mock('../src/ui/index');
 vi.mock('../plugin.json', () => ({
   default: { id: 'acode.plugin', name: 'Plugin', main: 'main.js', version: '1.0.0' },
@@ -39,6 +41,8 @@ const mockGetServerLog = vi.mocked(serverModule.getServerLog);
 const mockGetServerPassword = vi.mocked(serverModule.getServerPassword);
 const mockGetSettingsSchema = vi.mocked(settingsModule.getSettingsSchema);
 const mockGetRuntimeVersions = vi.mocked(diagnosticsModule.getRuntimeVersions);
+const mockGetDebugMode = vi.mocked(settingsModule.getDebugMode);
+const mockRunDebugCommands = vi.mocked(debugModule.runDebugCommands);
 
 import { AcodePlugin } from '../src/main';
 
@@ -50,6 +54,8 @@ beforeEach(() => {
   mockGetSettingsSchema.mockReturnValue({ list: [] } as any);
   (updateModule.checkForUpdates as any).mockResolvedValue(null);
   mockGetRuntimeVersions.mockResolvedValue({ node: '?', npm: '?' });
+  mockGetDebugMode.mockReturnValue(false);
+  mockRunDebugCommands.mockResolvedValue('diag output');
   (globalThis as any).acode = { pushNotification: vi.fn() };
 });
 
@@ -275,6 +281,66 @@ describe('startFlow', () => {
     // Assert
     expect(setSecret).toHaveBeenCalledWith(SECRET_KEY_ENTERED_PASSWORD, 'typed-pw');
     expect((plugin as any).iframeUrl).toBe(buildAuthTokenUrl('typed-pw'));
+  });
+});
+
+describe('debug mode', () => {
+  it('should_render_debug_output_without_install_or_server_steps', async () => {
+    // Arrange
+    mockRunDebugCommands.mockResolvedValueOnce('probe results');
+    const plugin = makePlugin();
+
+    // Act
+    await (plugin as any).debugFlow();
+
+    // Assert
+    expect(stateModule.getState().currentState).toBe(AppState.Debug);
+    expect(stateModule.getState().debugOutput).toBe('probe results');
+    expect(mockCheckInstalled).not.toHaveBeenCalled();
+    expect(mockInstallOpenCode).not.toHaveBeenCalled();
+    expect(mockStartServer).not.toHaveBeenCalled();
+  });
+
+  it('should_run_diagnostics_on_show_and_skip_start_flow_when_debug_mode_enabled', async () => {
+    // Arrange
+    mockGetDebugMode.mockReturnValue(true);
+    let showHandler: (() => void) | undefined;
+    const mockPage = makeMockPage();
+    mockPage.on.mockImplementation((event: string, cb: () => void) => {
+      if (event === 'show') showHandler = cb;
+    });
+    (globalThis as any).acode = {
+      addIcon: vi.fn(),
+      require: vi.fn((name: string) =>
+        name === 'sideButton'
+          ? vi.fn().mockReturnValue({ show: vi.fn(), hide: vi.fn() })
+          : {},
+      ),
+    };
+    const plugin = makePlugin();
+    await plugin.init('https://base/', mockPage as any, {} as any, '', null);
+
+    // Act
+    showHandler?.();
+    await vi.waitFor(() => expect(mockRunDebugCommands).toHaveBeenCalled());
+
+    // Assert
+    expect(mockCheckInstalled).not.toHaveBeenCalled();
+    expect(updateModule.checkForUpdates).not.toHaveBeenCalled();
+
+    await plugin.destroy();
+  });
+
+  it('should_skip_debug_when_a_flow_is_in_progress', () => {
+    // Arrange
+    stateModule.transition(AppState.Installing);
+    const plugin = makePlugin();
+
+    // Act
+    (plugin as any).handleDebug();
+
+    // Assert
+    expect(mockRunDebugCommands).not.toHaveBeenCalled();
   });
 });
 

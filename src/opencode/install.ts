@@ -1,33 +1,70 @@
 import { execute, executeVerbose } from '../terminal/executor';
 import {
-  CHECK_COMMAND,
   INSTALL_DEPS_COMMAND,
   INSTALL_OPENCODE_COMMAND,
   INSTALL_OPENCODE_COMMAND_ALLOW_SCRIPTS,
+  POSTINSTALL_REPAIR_COMMAND,
   UNINSTALL_COMMAND,
 } from '../config/opencode';
+import { VERSION_CHECK_COMMAND } from '../config/update';
 import { selectNpmCommand } from './npm';
+import { parseVersion } from './version';
 import { createLogger } from '../logger';
 
 const log = createLogger('install');
 
 /**
- * Returns true if the `opencode` binary is resolvable on PATH.
- *
- * Any rejection (missing binary, sandbox/permission error, non-zero exit from
- * `which`) is treated as "not installed". We cannot distinguish failure modes
- * here, so the safe contract is: failure === absent.
+ * Probes the installed CLI by running `opencode --version` and parsing the
+ * output. Returns the version string, or null when the command fails (missing
+ * binary, postinstall stub, crash) or prints no parseable version. Never
+ * rejects.
+ */
+export async function probeInstalledVersion(): Promise<string | null> {
+  try {
+    return parseVersion(await execute(VERSION_CHECK_COMMAND));
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Returns true only if the `opencode` binary actually runs and reports a
+ * version. A broken stub or corrupt symlink reports "not installed", so the
+ * install/retry flow repairs it instead of trying to start a dead server.
  */
 export async function checkInstalled(): Promise<boolean> {
+  const version = await probeInstalledVersion();
+  const installed = version !== null;
+  log.info(`checkInstalled: ${installed}`);
+  return installed;
+}
+
+/**
+ * Verifies the freshly installed CLI is usable by running `opencode
+ * --version`. If npm exited 0 while leaving the pre-postinstall stub (or no
+ * binary), runs the package's postinstall script once directly to repair it,
+ * then re-verifies. Throws when the binary still fails so install/update
+ * flows never report false success.
+ */
+export async function verifyInstalledBinary(): Promise<void> {
+  if (await probeInstalledVersion()) return;
+
+  log.warn('verifyInstalledBinary: binary check failed, running postinstall repair');
+  let repairError = '';
   try {
-    await execute(CHECK_COMMAND);
-    log.info('checkInstalled: true');
-    return true;
-  } catch {
-    // Any failure means the binary could not be confirmed present.
-    log.info('checkInstalled: false');
-    return false;
+    await execute(POSTINSTALL_REPAIR_COMMAND);
+  } catch (err: unknown) {
+    repairError = err instanceof Error ? err.message : String(err);
+    log.warn('verifyInstalledBinary: postinstall repair failed', err);
   }
+
+  if (await probeInstalledVersion()) {
+    log.info('verifyInstalledBinary: repaired by postinstall');
+    return;
+  }
+
+  const detail = repairError ? `; postinstall repair failed: ${repairError}` : '';
+  throw new Error(`opencode --version failed after install${detail}`);
 }
 
 /**
@@ -74,6 +111,7 @@ export async function installOpenCode(onProgress?: (text: string) => void): Prom
     } else {
       await execute(installCommand);
     }
+    await verifyInstalledBinary();
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : String(err);
     throw new Error(`Installation failed (opencode): ${message}`);

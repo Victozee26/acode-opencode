@@ -24,20 +24,38 @@ export const VERSION_UNKNOWN = '?';
 // unknown flag outright, so the install must fall back to the plain command.
 export const NPM_ALLOW_SCRIPTS_MIN_VERSION = '11.16.0';
 
+// Hardening flags shared by every global install:
+// - `--include=optional` prevents a global `omit=optional` config from
+//   skipping the platform-specific package holding the real binary.
+// - `--foreground-scripts` surfaces postinstall output/errors instead of
+//   silently hiding a failed binary copy.
+// - `--ignore-scripts=false` overrides a global `ignore-scripts=true` so the
+//   postinstall script that replaces the stub binary actually runs.
+export const INSTALL_HARDENING_FLAGS =
+  '--include=optional --foreground-scripts --ignore-scripts=false';
+
 // Global install of the OpenCode CLI itself (npm older than the minimum above).
 // Tracks the V2 package: fresh installs and updates land on V2 directly, and
 // the update button migrates V1 (opencode-ai) installs in a single press.
-export const INSTALL_OPENCODE_COMMAND = 'npm install -g --loglevel verbose @opencode/cli';
+export const INSTALL_OPENCODE_COMMAND =
+  `npm install -g --loglevel verbose ${INSTALL_HARDENING_FLAGS} @opencode/cli`;
 
 // Same install for npm >= NPM_ALLOW_SCRIPTS_MIN_VERSION: dependency lifecycle
 // scripts are opt-in there, so the package must be allow-listed explicitly for
 // its own install scripts to run. `--loglevel verbose` feeds the install
 // progress UI.
 export const INSTALL_OPENCODE_COMMAND_ALLOW_SCRIPTS =
-  'npm install -g --loglevel verbose --allow-scripts=@opencode/cli @opencode/cli';
+  `npm install -g --loglevel verbose ${INSTALL_HARDENING_FLAGS} --allow-scripts=@opencode/cli @opencode/cli`;
 
-// Presence check for the opencode binary.
-export const CHECK_COMMAND = 'which opencode';
+// Direct postinstall repair for when npm exits 0 but the installed `opencode`
+// binary is still the pre-postinstall stub or missing. Running the script
+// directly bypasses npm's script policy and replaces the binary from the
+// already-installed platform package (or fetches it if needed). The command is
+// wrapped in `sh -c '...'` because Acode's Executor passes the string through
+// the host Android shell first; otherwise `$(npm root -g)` would expand on the
+// host (where npm does not exist) instead of inside Alpine.
+export const POSTINSTALL_REPAIR_COMMAND =
+  'sh -c \'root="$(npm root -g)" || exit 1; node "$root/@opencode/cli/postinstall.mjs"\'';
 
 // Uninstall every known OpenCode npm package (V1 opencode-ai and V2
 // @opencode/cli) so reinstalls and V1→V2 migrations never leave the old

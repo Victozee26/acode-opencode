@@ -1,5 +1,9 @@
 # Changelogs
 
+## 0.3.2
+- Fixed update/restart leaving `opencode` missing or stuck on the postinstall stub: installs/updates include optional platform binaries, run postinstall in the foreground, cleanly reinstall on update, and verify `opencode --version` (with direct postinstall repair fallback).
+- Fixed postinstall repair failing with `sh: npm: inaccessible or not found` / `Cannot find module '/@opencode/cli/postinstall.mjs'` by evaluating `npm root -g` inside Alpine instead of Acode's Android host shell.
+
 ## 0.3.1
 - Server password survives Acode restarts
 

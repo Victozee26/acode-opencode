@@ -428,6 +428,58 @@ describe('render with persistent containers', () => {
   });
 });
 
+describe('debug state rendering', () => {
+  beforeEach(() => {
+    document.body.innerHTML = '';
+  });
+
+  it('should_render_debug_output_when_Debug_state_rendered', async () => {
+    // Arrange
+    const { initUiPage, render } = await loadFreshUi();
+    initUiPage({ body: document.body } as any);
+
+    // Act
+    render(
+      AppState.Debug,
+      { currentState: AppState.Debug, error: null, debugOutput: 'probe output' },
+      makeActions(),
+    );
+
+    // Assert
+    expect(document.querySelector('.opencode-debug-log')!.textContent).toBe('probe output');
+  });
+
+  it('should_show_diagnostics_status_when_Debugging_state_rendered', async () => {
+    // Arrange
+    const { initUiPage, render } = await loadFreshUi();
+    initUiPage({ body: document.body } as any);
+
+    // Act
+    render(AppState.Debugging, { currentState: AppState.Debugging, error: null }, makeActions());
+
+    // Assert
+    expect(document.querySelector('.opencode-spinner-label')!.textContent).toContain('diagnostics');
+  });
+
+  it('should_invoke_onDebug_when_Run_Diagnostics_menu_item_clicked', async () => {
+    // Arrange
+    const { initUiPage, render } = await loadFreshUi();
+    initUiPage({ body: document.body } as any);
+    const onDebug = vi.fn();
+    render(
+      AppState.Idle,
+      { currentState: AppState.Idle, error: null },
+      { ...makeActions(), onDebug },
+    );
+
+    // Act
+    document.querySelector<HTMLButtonElement>('[data-action-id="debug"]')!.click();
+
+    // Assert
+    expect(onDebug).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe('Ready iframe url', () => {
   beforeEach(() => {
     document.body.innerHTML = '';

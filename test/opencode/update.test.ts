@@ -4,9 +4,14 @@ import * as executorModule from '../../src/terminal/executor';
 import {
   INSTALL_UPDATE_COMMAND,
   INSTALL_UPDATE_COMMAND_ALLOW_SCRIPTS,
-  UNINSTALL_V1_COMMAND,
+  VERSION_CHECK_COMMAND,
 } from '../../src/config/update';
-import { NPM_VERSION_COMMAND } from '../../src/config/opencode';
+import {
+  INSTALL_HARDENING_FLAGS,
+  NPM_VERSION_COMMAND,
+  POSTINSTALL_REPAIR_COMMAND,
+  UNINSTALL_COMMAND,
+} from '../../src/config/opencode';
 
 vi.mock('../../src/terminal/executor');
 
@@ -14,6 +19,20 @@ const mockExecute = vi.mocked(executorModule.execute);
 
 beforeEach(() => {
   vi.resetAllMocks();
+});
+
+describe('update commands', () => {
+  it('should_harden_both_update_commands_with_optional_foreground_and_ignore_scripts_override', () => {
+    for (const command of [INSTALL_UPDATE_COMMAND, INSTALL_UPDATE_COMMAND_ALLOW_SCRIPTS]) {
+      expect(command).toContain(INSTALL_HARDENING_FLAGS);
+      expect(command).toContain('--include=optional');
+      expect(command).toContain('--foreground-scripts');
+      expect(command).toContain('--ignore-scripts=false');
+      expect(command).toContain('@opencode/cli');
+    }
+    expect(INSTALL_UPDATE_COMMAND_ALLOW_SCRIPTS).toContain('--allow-scripts=@opencode/cli');
+    expect(INSTALL_UPDATE_COMMAND).not.toContain('--allow-scripts');
+  });
 });
 
 describe('installUpdate', () => {
@@ -25,9 +44,10 @@ describe('installUpdate', () => {
     await installUpdate();
 
     // Assert
-    expect(mockExecute).toHaveBeenNthCalledWith(1, UNINSTALL_V1_COMMAND);
+    expect(mockExecute).toHaveBeenNthCalledWith(1, UNINSTALL_COMMAND);
     expect(mockExecute).toHaveBeenNthCalledWith(2, NPM_VERSION_COMMAND);
     expect(mockExecute).toHaveBeenNthCalledWith(3, INSTALL_UPDATE_COMMAND_ALLOW_SCRIPTS);
+    expect(mockExecute).toHaveBeenNthCalledWith(4, VERSION_CHECK_COMMAND);
   });
 
   it('should_use_plain_command_when_npm_is_below_minimum', async () => {
@@ -35,6 +55,7 @@ describe('installUpdate', () => {
     mockExecute.mockResolvedValueOnce('removed');
     mockExecute.mockResolvedValueOnce('11.15.9');
     mockExecute.mockResolvedValueOnce('installed');
+    mockExecute.mockResolvedValueOnce('opencode v2.6.7');
 
     // Act
     await installUpdate();
@@ -48,6 +69,7 @@ describe('installUpdate', () => {
     mockExecute.mockResolvedValueOnce('removed');
     mockExecute.mockRejectedValueOnce(new Error('npm: not found'));
     mockExecute.mockResolvedValueOnce('installed');
+    mockExecute.mockResolvedValueOnce('opencode v2.6.7');
 
     // Act
     await installUpdate();
@@ -69,7 +91,7 @@ describe('installUpdate', () => {
     await expect(promise).rejects.toThrow('Command failed: EACCES');
   });
 
-  it('should_proceed_when_v1_uninstall_fails', async () => {
+  it('should_proceed_when_uninstall_fails', async () => {
     // Arrange
     mockExecute.mockRejectedValueOnce(new Error('not installed'));
     mockExecute.mockResolvedValue('11.16.0');
@@ -79,7 +101,44 @@ describe('installUpdate', () => {
 
     // Assert
     await expect(promise).resolves.toBeUndefined();
-    expect(mockExecute).toHaveBeenLastCalledWith(INSTALL_UPDATE_COMMAND_ALLOW_SCRIPTS);
+    expect(mockExecute).toHaveBeenNthCalledWith(3, INSTALL_UPDATE_COMMAND_ALLOW_SCRIPTS);
+  });
+
+  it('should_repair_via_postinstall_when_binary_verification_initially_fails', async () => {
+    // Arrange
+    mockExecute.mockResolvedValueOnce('removed');
+    mockExecute.mockResolvedValueOnce('11.16.0');
+    mockExecute.mockResolvedValueOnce('installed');
+    mockExecute.mockRejectedValueOnce(new Error('postinstall stub'));
+    mockExecute.mockResolvedValueOnce('repaired');
+    mockExecute.mockResolvedValueOnce('opencode v2.6.7');
+
+    // Act
+    const promise = installUpdate();
+
+    // Assert
+    await expect(promise).resolves.toBeUndefined();
+    expect(mockExecute).toHaveBeenNthCalledWith(5, POSTINSTALL_REPAIR_COMMAND);
+    expect(mockExecute).toHaveBeenNthCalledWith(6, VERSION_CHECK_COMMAND);
+  });
+
+  it('should_throw_update_prefix_when_binary_stays_broken_after_repair', async () => {
+    // Arrange
+    mockExecute.mockResolvedValueOnce('removed');
+    mockExecute.mockResolvedValueOnce('11.16.0');
+    mockExecute.mockResolvedValueOnce('installed');
+    mockExecute.mockRejectedValueOnce(new Error('postinstall stub'));
+    mockExecute.mockRejectedValueOnce(new Error('repair failed'));
+    mockExecute.mockRejectedValueOnce(new Error('postinstall stub'));
+
+    // Act
+    const promise = installUpdate();
+
+    // Assert
+    await expect(promise).rejects.toThrow(
+      'Update failed: opencode --version failed after install',
+    );
+    await expect(promise).rejects.toThrow('postinstall repair failed: repair failed');
   });
 });
 

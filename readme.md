@@ -4,7 +4,7 @@
 
 <div align="center">
 
-![Version](https://img.shields.io/badge/version-0.3.1-blue.svg)
+![Version](https://img.shields.io/badge/version-0.3.2-blue.svg)
 ![License](https://img.shields.io/badge/license-MIT-green.svg)
 ![Acode](https://img.shields.io/badge/Acode-Compatible-orange.svg)
 
@@ -40,6 +40,7 @@ apk add --no-cache nodejs npm
 - **Automatic install.** Detects whether OpenCode is present and installs it on demand (`npm install -g @opencode/cli`).
 - **V2 ready with automatic sign-in.** V2 servers start password-protected and the embedded UI signs in on its own; V1 installs keep working, and updating migrates V1 → V2.
 - **Dedicated port.** Serves on `127.0.0.1:4123`, so it never clashes with a manually started server.
+- **Debug mode.** Enable **Debug mode (commands only)** in plugin settings (or tap **Run Diagnostics** in the header menu) to run only diagnostic shell commands — system, binaries, versions, npm config, and package files — and display a copyable report without installing or starting OpenCode.
 
 ## Installation
 
@@ -51,8 +52,17 @@ apk add --no-cache nodejs npm
 
 ### Having trouble?
 
-If the automatic install fails, you can run the installation commands manually in terminal
-make ur research just incase
+If the automatic install fails, reinstall cleanly in the terminal:
+
+```sh
+npm uninstall -g opencode-ai @opencode/cli
+npm install -g --include=optional --foreground-scripts --ignore-scripts=false @opencode/cli
+opencode --version
+```
+
+On npm 11.16.0+ also pass `--allow-scripts=@opencode/cli` before `@opencode/cli` to allow the package's postinstall script.
+
+For diagnostics, enable **Debug mode (commands only)** in the plugin settings (or open the header menu → **Run Diagnostics**), then tap **Copy** and share the output.
 
 ### How It Works
 
@@ -60,8 +70,8 @@ The plugin follows a **Check → Install → Serve → Render** workflow:
 
 | Stage               | Responsibility                                                            |
 | ------------------- | ------------------------------------------------------------------------- |
-| **Check**           | Verify OpenCode is installed and whether the server is already running    |
-| **Install**         | Install OpenCode via `npm install -g @opencode/cli` if missing             |
+| **Check**           | Verify OpenCode runs (`opencode --version`) and whether the server is up  |
+| **Install**         | Install/verify OpenCode with hardened npm flags and postinstall repair    |
 | **Serve**           | Start `opencode serve --port 4123 --hostname 127.0.0.1` in the background |
 | **Render**          | Embed the web UI in an iframe and reactively reflect the current state    |
 
@@ -74,7 +84,7 @@ src/
   state.ts              # state machine (transition, onStateChange, reset)
   logger.ts             # leveled logging (createLogger, setLogLevel)
   error.ts              # extractErrorInfo() — normalizes unknown errors
-  config/               # named constants, split by domain
+  config/               # named constants, split by domain (debug.ts holds diagnostic probes)
   terminal/executor.ts  # thin wrapper over global Executor
   opencode/
     install.ts          # checkInstalled, installOpenCode
@@ -82,6 +92,8 @@ src/
     auth.ts             # per-launch password, auth_token iframe sign-in
     update.ts           # checkForUpdates, installUpdate
     health.ts           # loopback health probe via cordova.plugin.http
+    diagnostics.ts      # runtime node/npm version probe
+    debug.ts            # command-only debug diagnostics report
   ui/
     index.ts            # render orchestrator, one render func per state
     components/         # DOM factory functions, one file per component

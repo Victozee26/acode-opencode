@@ -36,9 +36,16 @@ import { BASE_URL } from './config/server';
 import { isServerUp, isServerDownConfirmed } from './opencode/health';
 import { checkForUpdates, installUpdate, getInstalledVersion } from './opencode/update';
 import { getRuntimeVersions } from './opencode/diagnostics';
+import { runDebugCommands } from './opencode/debug';
 import { createLogger, setLogLevel } from './logger';
 import { extractErrorInfo } from './error';
-import { getSettingsSchema, setOnScaleChange, setOnHideHeaderChange, getLogLevel } from './settings';
+import {
+  getSettingsSchema,
+  setOnScaleChange,
+  setOnHideHeaderChange,
+  getLogLevel,
+  getDebugMode,
+} from './settings';
 import { HEALTH_PROBE_INTERVAL, HEALTH_CONNECTION_LOST_MESSAGE } from './config/health';
 
 const log = createLogger('main');
@@ -75,6 +82,7 @@ export class AcodePlugin {
   private healthCheckInProgress = false;
   private healthProbeEpoch = 0;
   private ctx: Acode.PluginContext | null = null;
+  private unsubscribeState: (() => void) | null = null;
 
   /**
    * Registers the reactive render hook and UI entry points.
@@ -143,7 +151,8 @@ export class AcodePlugin {
       return '';
     };
 
-    onStateChange((state, context) => {
+    this.unsubscribeState?.();
+    this.unsubscribeState = onStateChange((state, context) => {
       if (this.$page) {
         this.manageHealthProbe(state);
         const actions: RenderActions = {
@@ -157,6 +166,7 @@ export class AcodePlugin {
           onUpdateClick: () => this.handleUpdateClick(),
           onCancelUpdate: () => this.handleCancelUpdate(),
           onReinstall: () => this.handleReinstall(),
+          onDebug: () => this.handleDebug(),
         };
         render(state, context, actions);
         if (state === AppState.Error) {
@@ -165,8 +175,13 @@ export class AcodePlugin {
       }
     });
 
-    // Lazy start: only run the flow the first time the page is shown.
+    // Lazy start: only run the flow the first time the page is shown. In debug
+    // mode, run command-only diagnostics instead of touching install/server.
     this.handleShow = () => {
+      if (getDebugMode()) {
+        this.handleDebug();
+        return;
+      }
       if (!this.isRunning) {
         this.startFlow();
       }
@@ -174,14 +189,15 @@ export class AcodePlugin {
     $page.on('show', this.handleShow);
 
     // Fire-and-forget update check: runs in background, never blocks startup,
-    // never throws. When a newer version is found, triggers a re-render so the
-    // hamburger menu shows the version delta.
-    this.runUpdateCheck().then((info) => {
-      if (info) {
-        this.updateInfo = info;
-        updateHeader(getState().currentState, this.getHeaderActions());
-      }
-    });
+    // never throws. Skipped in debug mode so diagnostics never run opencode.
+    if (!getDebugMode()) {
+      this.runUpdateCheck().then((info) => {
+        if (info) {
+          this.updateInfo = info;
+          updateHeader(getState().currentState, this.getHeaderActions());
+        }
+      });
+    }
 
     const iconUrl = baseUrl + 'icon.png';
     acode.addIcon(ICON_CLASS, iconUrl);
@@ -204,6 +220,8 @@ export class AcodePlugin {
   async destroy(): Promise<void> {
     log.info('destroy: tearing down');
     this.stopHealthProbe();
+    this.unsubscribeState?.();
+    this.unsubscribeState = null;
     destroyOrientationListener();
     initPasswordStore(null);
     setOnHideHeaderChange(() => {});
@@ -301,9 +319,39 @@ export class AcodePlugin {
   private handleStart(): void {
     const state = getState().currentState;
     if (state === AppState.Ready) return;
-    if (state === AppState.Idle || state === AppState.Error) {
+    if (state === AppState.Idle || state === AppState.Error || state === AppState.Debug) {
       this.isRunning = false;
       void this.startFlow();
+    }
+  }
+
+  private handleDebug(): void {
+    const state = getState().currentState;
+    const busy =
+      state === AppState.CheckingInstall ||
+      state === AppState.Uninstalling ||
+      state === AppState.Installing ||
+      state === AppState.CheckingServer ||
+      state === AppState.StartingServer ||
+      state === AppState.Debugging;
+    if (busy) return;
+    void this.debugFlow();
+  }
+
+  /**
+   * Command-only diagnostics flow: runs the debug shell probes and renders
+   * their copyable output. Never installs/starts/stops OpenCode or touches the
+   * server password store.
+   */
+  private async debugFlow(): Promise<void> {
+    log.info('debugFlow: beginning');
+    this.stopHealthProbe();
+    transition(AppState.Debugging);
+    try {
+      const output = await runDebugCommands();
+      transition(AppState.Debug, { debugOutput: output });
+    } catch (err) {
+      this.handleError('debugFlow', err);
     }
   }
 

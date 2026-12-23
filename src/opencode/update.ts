@@ -1,11 +1,12 @@
 import { execute } from '../terminal/executor';
+import { UNINSTALL_COMMAND } from '../config/opencode';
 import {
   INSTALL_UPDATE_COMMAND,
   INSTALL_UPDATE_COMMAND_ALLOW_SCRIPTS,
   LATEST_VERSION_COMMAND,
-  UNINSTALL_V1_COMMAND,
   VERSION_CHECK_COMMAND,
 } from '../config/update';
+import { probeInstalledVersion, verifyInstalledBinary } from './install';
 import { selectNpmCommand } from './npm';
 import { compareVersions, parseVersion } from './version';
 import type { UpdateInfo } from '../types';
@@ -60,19 +61,22 @@ export async function checkForUpdates(): Promise<UpdateInfo | null> {
 /**
  * Installs the latest OpenCode version from npm.
  *
- * Best-effort removes the legacy V1 package first so the update migrates
- * instead of leaving both packages behind, then runs the command chosen by
- * {@link selectNpmCommand} via the Alpine terminal:
- * `npm install -g --allow-scripts=@opencode/cli @opencode/cli` on npm >= 11.16.0,
- * plain `npm install -g @opencode/cli` otherwise. Throws on failure so the
- * caller can transition to an error state in the UI.
+ * Best-effort removes existing OpenCode npm packages (legacy V1 opencode-ai
+ * and V2 @opencode/cli) first so the update is a clean reinstall: stale or
+ * partially-updated package files can't survive, V1→V2 migration leaves no
+ * old package behind, and postinstall runs fresh. Then runs the command chosen
+ * by {@link selectNpmCommand} via the Alpine terminal (hardened flags:
+ * optional binaries included, scripts foregrounded/enabled, allow-scripts on
+ * npm >= 11.16.0) and verifies `opencode --version`, repairing via postinstall
+ * if needed. Throws on install or verification failure so the caller can
+ * transition to an error state in the UI.
  */
 export async function installUpdate(): Promise<void> {
   log.info('installUpdate: installing');
   try {
-    await execute(UNINSTALL_V1_COMMAND);
+    await execute(UNINSTALL_COMMAND);
   } catch (err) {
-    log.info('installUpdate: V1 uninstall skipped', err);
+    log.info('installUpdate: uninstall skipped', err);
   }
   const command = await selectNpmCommand(
     INSTALL_UPDATE_COMMAND_ALLOW_SCRIPTS,
@@ -80,6 +84,12 @@ export async function installUpdate(): Promise<void> {
   );
   log.info(`installUpdate: running "${command}"`);
   await execute(command);
+  try {
+    await verifyInstalledBinary();
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : String(err);
+    throw new Error(`Update failed: ${message}`);
+  }
   log.info('installUpdate: done');
 }
 
@@ -89,9 +99,5 @@ export async function installUpdate(): Promise<void> {
  * used to refresh the update banner after an install.
  */
 export async function getInstalledVersion(): Promise<string | null> {
-  try {
-    return parseVersion(await execute(VERSION_CHECK_COMMAND));
-  } catch {
-    return null;
-  }
+  return probeInstalledVersion();
 }

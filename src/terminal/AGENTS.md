@@ -40,10 +40,12 @@ Runs a command as a background process and streams its output in real-time via t
 - `alpine` parameter defaults to `true` (all commands execute inside Alpine Linux).
 - `disown` is not available in BusyBox `ash` (Acode's Alpine shell).
 - Error output probing uses a local `ExecutorError` interface (`{ output?: string }`) instead of `Record<string, unknown>` casts.
+- Acode's native launcher prefixes `useAlpine` commands with `source $PREFIX/init-sandbox.sh ` inside `sh -c` on the Android host. The host shell parses the command string before Alpine executes it, expanding unquoted `$(...)`, `$VAR`, `;`, pipes, wildcards, and loops on Android (where `npm`/`node` do not exist). Compound commands and command substitutions must be wrapped in `sh -c '...'` (outer single quotes protect the script from host expansion) so they evaluate inside Alpine. Simple argv-safe commands pass straight through.
 
 ## Work Guidance
 
 - Do not add business logic here. This module translates Acode's async terminal API into a simple promise.
+- Keep command constants host-shell-safe: single-quote-wrap shell syntax (`sh -c '...'`), and do not rely on unquoted shell expansion in raw commands.
 - If the underlying Acode terminal API changes, update only this file.
 
 ## Verification

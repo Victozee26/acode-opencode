@@ -9,6 +9,7 @@ const log = createLogger('state');
 let context: StateContext = {
   currentState: AppState.Idle,
   error: null,
+  debugOutput: '',
 };
 
 // Active state subscribers. A Set is used so re-adding the same listener is a
@@ -30,6 +31,8 @@ export function transition(newState: AppState, updates?: Partial<Omit<StateConte
     ...updates,
     currentState: newState,
     error: newState === AppState.Error ? context.error : null,
+    debugOutput:
+      newState === AppState.Debug ? (updates?.debugOutput ?? context.debugOutput ?? '') : '',
   };
 
   for (const listener of listeners) {
@@ -46,6 +49,7 @@ export function setError(message: string, logTail: string): void {
     ...context,
     currentState: AppState.Error,
     error: { message, logTail },
+    debugOutput: '',
   };
 
   for (const listener of listeners) {
@@ -69,5 +73,6 @@ export function reset(): void {
   context = {
     currentState: AppState.Idle,
     error: null,
+    debugOutput: '',
   };
 }

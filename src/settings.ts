@@ -8,6 +8,8 @@ import {
   DEFAULT_LOG_LEVEL,
   SETTINGS_KEY_HIDE_HEADER_IN_LANDSCAPE,
   DEFAULT_HIDE_HEADER_IN_LANDSCAPE,
+  SETTINGS_KEY_DEBUG_MODE,
+  DEFAULT_DEBUG_MODE,
 } from './config/settings';
 import { createLogger, setLogLevel } from './logger';
 
@@ -21,6 +23,7 @@ let onScaleChange: ((scale: number) => void) | null = null;
 
 let cachedLogLevel: string = DEFAULT_LOG_LEVEL;
 let cachedHideHeaderInLandscape = DEFAULT_HIDE_HEADER_IN_LANDSCAPE;
+let cachedDebugMode = DEFAULT_DEBUG_MODE;
 
 let onLogLevelChange: ((level: string) => void) | null = null;
 let onHideHeaderChange: ((value: boolean) => void) | null = null;
@@ -83,6 +86,13 @@ export function getSettingsSchema(): Acode.PluginSettings {
         checkbox: (rec[SETTINGS_KEY_HIDE_HEADER_IN_LANDSCAPE] as boolean) ?? DEFAULT_HIDE_HEADER_IN_LANDSCAPE,
         value: (rec[SETTINGS_KEY_HIDE_HEADER_IN_LANDSCAPE] as boolean) ?? DEFAULT_HIDE_HEADER_IN_LANDSCAPE,
       },
+      {
+        key: SETTINGS_KEY_DEBUG_MODE,
+        text: 'Debug mode (commands only)',
+        info: 'Skip OpenCode install/start and only run diagnostic shell commands with copyable output',
+        checkbox: (rec[SETTINGS_KEY_DEBUG_MODE] as boolean) ?? DEFAULT_DEBUG_MODE,
+        value: (rec[SETTINGS_KEY_DEBUG_MODE] as boolean) ?? DEFAULT_DEBUG_MODE,
+      },
     ],
     cb(_key: string, value: unknown) {
       if (_key === SETTINGS_KEY_IFRAME_SCALE) {
@@ -108,6 +118,11 @@ export function getSettingsSchema(): Acode.PluginSettings {
         persist(_key, boolVal);
         log.info(`hideHeaderInLandscape set to ${boolVal}`);
         onHideHeaderChange?.(boolVal);
+      } else if (_key === SETTINGS_KEY_DEBUG_MODE) {
+        const boolVal = value === true || value === 'true';
+        cachedDebugMode = boolVal;
+        persist(_key, boolVal);
+        log.info(`debugMode set to ${boolVal}`);
       }
     },
   };
@@ -197,8 +212,31 @@ export function getHideHeaderInLandscape(): boolean {
   return cachedHideHeaderInLandscape;
 }
 
+/**
+ * Read the debug-mode preference from Acode's settings module.
+ * Falls back to the default if unset.
+ */
+export function getDebugMode(): boolean {
+  try {
+    let raw: unknown = getPluginRecord()[SETTINGS_KEY_DEBUG_MODE];
+    if (raw == null) {
+      try {
+        const s = acode.require('settings') as any;
+        if (typeof s.get === 'function') raw = s.get(SETTINGS_KEY_DEBUG_MODE);
+      } catch {}
+    }
+    if (raw != null) {
+      cachedDebugMode = raw === true || raw === 'true';
+    }
+  } catch {
+    // settings module not available — use cached default
+  }
+  return cachedDebugMode;
+}
+
 export function resetSettingsCache(): void {
   cachedScale = DEFAULT_IFRAME_SCALE;
   cachedLogLevel = DEFAULT_LOG_LEVEL;
   cachedHideHeaderInLandscape = DEFAULT_HIDE_HEADER_IN_LANDSCAPE;
+  cachedDebugMode = DEFAULT_DEBUG_MODE;
 }

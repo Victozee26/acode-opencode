@@ -6,3 +6,4 @@ export * from './ui';
 export * from './app';
 export * from './settings';
 export * from './update';
+export * from './debug';

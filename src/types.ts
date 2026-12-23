@@ -1,8 +1,10 @@
 // The plugin's state-machine states. The happy path is a linear flow:
 // Idle -> CheckingInstall -> Installing -> CheckingServer -> StartingServer
-// -> Ready. Error can be entered from any state (see setError in state.ts),
-// and Ready is the terminal "serving" state. String values are used (rather
-// than numeric) so they read clearly in logs and map cleanly to STATUS_MESSAGES.
+// -> Ready. Debug mode branches through Debugging -> Debug and never enters
+// the install/server flow. Error can be entered from any state (see setError
+// in state.ts), and Ready is the terminal "serving" state. String values are
+// used (rather than numeric) so they read clearly in logs and map cleanly to
+// STATUS_MESSAGES.
 export enum AppState {
   Idle = 'idle',
   CheckingInstall = 'checking-install',
@@ -10,6 +12,8 @@ export enum AppState {
   Installing = 'installing',
   CheckingServer = 'checking-server',
   StartingServer = 'starting-server',
+  Debugging = 'debugging',
+  Debug = 'debug',
   Ready = 'ready',
   Error = 'error',
 }
@@ -29,6 +33,8 @@ export interface ErrorInfo {
 export interface StateContext {
   currentState: AppState;
   error: ErrorInfo | null;
+  // Copyable output shown in the Debug state. Cleared when leaving Debug.
+  debugOutput?: string;
 }
 
 // Subscriber signature for state changes (see onStateChange in state.ts).
