@@ -41,7 +41,7 @@ const mockGetServerLog = vi.mocked(serverModule.getServerLog);
 const mockGetServerPassword = vi.mocked(serverModule.getServerPassword);
 const mockGetSettingsSchema = vi.mocked(settingsModule.getSettingsSchema);
 const mockGetRuntimeVersions = vi.mocked(diagnosticsModule.getRuntimeVersions);
-const mockGetDebugMode = vi.mocked(settingsModule.getDebugMode);
+const mockIsDebugEnabled = vi.mocked(debugModule.isDebugEnabled);
 const mockRunDebugCommands = vi.mocked(debugModule.runDebugCommands);
 
 import { AcodePlugin } from '../src/main';
@@ -54,7 +54,7 @@ beforeEach(() => {
   mockGetSettingsSchema.mockReturnValue({ list: [] } as any);
   (updateModule.checkForUpdates as any).mockResolvedValue(null);
   mockGetRuntimeVersions.mockResolvedValue({ node: '?', npm: '?' });
-  mockGetDebugMode.mockReturnValue(false);
+  mockIsDebugEnabled.mockReturnValue(false);
   mockRunDebugCommands.mockResolvedValue('diag output');
   (globalThis as any).acode = { pushNotification: vi.fn() };
 });
@@ -301,9 +301,9 @@ describe('debug mode', () => {
     expect(mockStartServer).not.toHaveBeenCalled();
   });
 
-  it('should_run_diagnostics_on_show_and_skip_start_flow_when_debug_mode_enabled', async () => {
+  it('should_run_diagnostics_on_show_and_skip_start_flow_when_developer_flag_enabled', async () => {
     // Arrange
-    mockGetDebugMode.mockReturnValue(true);
+    mockIsDebugEnabled.mockReturnValue(true);
     let showHandler: (() => void) | undefined;
     const mockPage = makeMockPage();
     mockPage.on.mockImplementation((event: string, cb: () => void) => {

@@ -3,14 +3,13 @@ import { createDebugDisplay } from '../../src/ui/components';
 import {
   DEBUG_COPY_LABEL,
   DEBUG_HINT,
-  DEBUG_RUN_AGAIN_LABEL,
   DEBUG_TITLE,
 } from '../../src/config/debug';
 
 describe('createDebugDisplay', () => {
   it('should_render_title_hint_and_output', () => {
     // Act
-    const el = createDebugDisplay('diagnostic output', vi.fn());
+    const el = createDebugDisplay('diagnostic output');
 
     // Assert
     expect(el.querySelector('.opencode-debug-heading')!.textContent).toBe(DEBUG_TITLE);
@@ -22,7 +21,7 @@ describe('createDebugDisplay', () => {
     // Arrange
     const writeText = vi.fn().mockResolvedValue(undefined);
     Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
-    const el = createDebugDisplay('copy me', vi.fn());
+    const el = createDebugDisplay('copy me');
 
     // Act
     (el.querySelector('.opencode-debug-copy') as HTMLButtonElement).click();
@@ -31,24 +30,12 @@ describe('createDebugDisplay', () => {
     expect(writeText).toHaveBeenCalledWith('copy me');
   });
 
-  it('should_call_onRunAgain_when_rerun_clicked', () => {
-    // Arrange
-    const onRunAgain = vi.fn();
-    const el = createDebugDisplay('out', onRunAgain);
-
+  it('should_use_expected_button_label', () => {
     // Act
-    (el.querySelector('.opencode-debug-rerun') as HTMLButtonElement).click();
-
-    // Assert
-    expect(onRunAgain).toHaveBeenCalledTimes(1);
-  });
-
-  it('should_use_expected_button_labels', () => {
-    // Act
-    const el = createDebugDisplay('out', vi.fn());
+    const el = createDebugDisplay('out');
 
     // Assert
     expect(el.querySelector('.opencode-debug-copy')!.textContent).toBe(DEBUG_COPY_LABEL);
-    expect(el.querySelector('.opencode-debug-rerun')!.textContent).toBe(DEBUG_RUN_AGAIN_LABEL);
+    expect(el.querySelector('.opencode-debug-rerun')).toBeNull();
   });
 });

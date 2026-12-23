@@ -36,7 +36,7 @@ import { BASE_URL } from './config/server';
 import { isServerUp, isServerDownConfirmed } from './opencode/health';
 import { checkForUpdates, installUpdate, getInstalledVersion } from './opencode/update';
 import { getRuntimeVersions } from './opencode/diagnostics';
-import { runDebugCommands } from './opencode/debug';
+import { isDebugEnabled, runDebugCommands } from './opencode/debug';
 import { createLogger, setLogLevel } from './logger';
 import { extractErrorInfo } from './error';
 import {
@@ -44,7 +44,6 @@ import {
   setOnScaleChange,
   setOnHideHeaderChange,
   getLogLevel,
-  getDebugMode,
 } from './settings';
 import { HEALTH_PROBE_INTERVAL, HEALTH_CONNECTION_LOST_MESSAGE } from './config/health';
 
@@ -166,7 +165,6 @@ export class AcodePlugin {
           onUpdateClick: () => this.handleUpdateClick(),
           onCancelUpdate: () => this.handleCancelUpdate(),
           onReinstall: () => this.handleReinstall(),
-          onDebug: () => this.handleDebug(),
         };
         render(state, context, actions);
         if (state === AppState.Error) {
@@ -175,10 +173,11 @@ export class AcodePlugin {
       }
     });
 
-    // Lazy start: only run the flow the first time the page is shown. In debug
-    // mode, run command-only diagnostics instead of touching install/server.
+    // Lazy start: only run the flow the first time the page is shown. With the
+    // developer DEBUG_ENABLED flag set, run configured diagnostics instead of
+    // touching install/server.
     this.handleShow = () => {
-      if (getDebugMode()) {
+      if (isDebugEnabled()) {
         this.handleDebug();
         return;
       }
@@ -189,8 +188,8 @@ export class AcodePlugin {
     $page.on('show', this.handleShow);
 
     // Fire-and-forget update check: runs in background, never blocks startup,
-    // never throws. Skipped in debug mode so diagnostics never run opencode.
-    if (!getDebugMode()) {
+    // never throws. Skipped in developer debug mode so diagnostics stay isolated.
+    if (!isDebugEnabled()) {
       this.runUpdateCheck().then((info) => {
         if (info) {
           this.updateInfo = info;
@@ -325,23 +324,21 @@ export class AcodePlugin {
     }
   }
 
+  /**
+   * Developer-only diagnostics entry point (enabled by DEBUG_ENABLED in
+   * src/config/debug.ts). Ignores calls while a flow is busy or diagnostics
+   * have already been produced.
+   */
   private handleDebug(): void {
     const state = getState().currentState;
-    const busy =
-      state === AppState.CheckingInstall ||
-      state === AppState.Uninstalling ||
-      state === AppState.Installing ||
-      state === AppState.CheckingServer ||
-      state === AppState.StartingServer ||
-      state === AppState.Debugging;
-    if (busy) return;
+    if (state !== AppState.Idle && state !== AppState.Error) return;
     void this.debugFlow();
   }
 
   /**
-   * Command-only diagnostics flow: runs the debug shell probes and renders
-   * their copyable output. Never installs/starts/stops OpenCode or touches the
-   * server password store.
+   * Command-only diagnostics flow: runs the developer-configured debug
+   * commands and renders their copyable output. Never installs/starts/stops
+   * OpenCode or touches the server password store.
    */
   private async debugFlow(): Promise<void> {
     log.info('debugFlow: beginning');

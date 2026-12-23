@@ -39,7 +39,6 @@ export interface RenderActions {
   onUpdateClick?: () => void;
   onCancelUpdate?: () => void;
   onReinstall?: () => void;
-  onDebug?: () => void;
 }
 
 const log = createLogger('ui');
@@ -220,7 +219,6 @@ export function render(
       { id: 'start', label: 'Start Server', onClick: actions.start },
       { id: 'restart', label: 'Restart Server', onClick: actions.restart },
       { id: 'stop', label: 'Stop Server', onClick: actions.stop },
-      { id: 'debug', label: 'Run Diagnostics', onClick: () => actions.onDebug?.() },
       { id: 'reinstall', label: 'Reinstall OpenCode', onClick: () => actions.onReinstall?.() },
     ];
     const banner = buildUpdateBanner(actions);
@@ -255,7 +253,7 @@ export function render(
       break;
 
     case AppState.Debug:
-      renderDebug(pageContent!, context, actions);
+      renderDebug(pageContent!, context);
       break;
   }
 
@@ -331,12 +329,8 @@ function renderError(
   container.appendChild(display);
 }
 
-function renderDebug(
-  container: HTMLElement,
-  context: StateContext,
-  actions: RenderActions,
-): void {
-  const display = createDebugDisplay(context.debugOutput ?? '', () => actions.onDebug?.());
+function renderDebug(container: HTMLElement, context: StateContext): void {
+  const display = createDebugDisplay(context.debugOutput ?? '');
   container.appendChild(display);
 }
 

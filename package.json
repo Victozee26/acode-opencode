@@ -24,7 +24,8 @@
     "sync-version": "node scripts/sync-version.js",
     "sync-name": "node scripts/sync-name.js",
     "test": "vitest run",
-    "prepare": "husky"
+    "prepare": "husky",
+    "build:debug": "tsc --noEmit && node esbuild.config.mjs --debug"
   },
   "browserslist": [
     "> 0.25%, not dead"

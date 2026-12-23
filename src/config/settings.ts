@@ -12,8 +12,3 @@ export const DEFAULT_LOG_LEVEL = 'none';
 // Hide header in landscape setting constants.
 export const SETTINGS_KEY_HIDE_HEADER_IN_LANDSCAPE = 'hideHeaderInLandscape';
 export const DEFAULT_HIDE_HEADER_IN_LANDSCAPE = true;
-
-// Debug-mode setting: when enabled, opening the plugin page skips the normal
-// install/server flow and runs copyable shell diagnostics only.
-export const SETTINGS_KEY_DEBUG_MODE = 'debugMode';
-export const DEFAULT_DEBUG_MODE = false;

@@ -1,9 +1,10 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { runDebugCommands } from '../../src/opencode/debug';
+import { runDebugCommands, isDebugEnabled } from '../../src/opencode/debug';
 import * as executorModule from '../../src/terminal/executor';
 import {
-  DEBUG_COMMANDS,
   DEBUG_COMMAND_TIMEOUT,
+  DEBUG_ENABLED,
+  DEBUG_NO_COMMANDS,
   DEBUG_NO_OUTPUT,
   DEBUG_TIMED_OUT,
 } from '../../src/config/debug';
@@ -20,69 +21,74 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-describe('debug commands config', () => {
-  it('should_wrap_every_probe_in_an_alpine_shell_to_protect_host_expansion', () => {
-    for (const probe of DEBUG_COMMANDS) {
-      expect(probe.command).toMatch(/^sh -c '[^']*'$/);
-    }
+describe('isDebugEnabled', () => {
+  it('should_return_the_developer_flag_from_config', () => {
+    // Act / Assert
+    expect(isDebugEnabled()).toBe(DEBUG_ENABLED);
   });
 });
 
 describe('runDebugCommands', () => {
-  it('should_run_every_probe_and_include_label_command_and_output', async () => {
+  it('should_run_every_configured_command_and_include_command_and_output', async () => {
     // Arrange
+    const commands = ['echo one', 'uname -a'];
     mockExecute.mockImplementation(async (command) => `output for ${command}`);
 
     // Act
-    const report = await runDebugCommands();
+    const report = await runDebugCommands(commands);
 
     // Assert
-    expect(mockExecute).toHaveBeenCalledTimes(DEBUG_COMMANDS.length);
-    for (const probe of DEBUG_COMMANDS) {
-      expect(mockExecute).toHaveBeenCalledWith(probe.command);
-      expect(report).toContain(probe.label);
-      expect(report).toContain(`$ ${probe.command}`);
-      expect(report).toContain(`output for ${probe.command}`);
-    }
+    expect(mockExecute).toHaveBeenCalledTimes(2);
+    expect(mockExecute).toHaveBeenNthCalledWith(1, commands[0]);
+    expect(mockExecute).toHaveBeenNthCalledWith(2, commands[1]);
+    expect(report).toContain(`$ ${commands[0]}\noutput for ${commands[0]}`);
+    expect(report).toContain(`$ ${commands[1]}\noutput for ${commands[1]}`);
   });
 
-  it('should_use_no_output_placeholder_when_probe_returns_empty', async () => {
+  it('should_return_no_commands_placeholder_when_list_is_empty', async () => {
+    // Act
+    const report = await runDebugCommands([]);
+
+    // Assert
+    expect(report).toBe(DEBUG_NO_COMMANDS);
+    expect(mockExecute).not.toHaveBeenCalled();
+  });
+
+  it('should_use_no_output_placeholder_when_command_returns_empty', async () => {
     // Arrange
     mockExecute.mockResolvedValue('   \n');
 
     // Act
-    const report = await runDebugCommands();
+    const report = await runDebugCommands(['cmd']);
 
     // Assert
     expect(report).toContain(DEBUG_NO_OUTPUT);
   });
 
-  it('should_include_probe_error_when_execute_rejects', async () => {
+  it('should_include_command_error_when_execute_rejects', async () => {
     // Arrange
     mockExecute.mockRejectedValueOnce(new Error('boom'));
-    mockExecute.mockResolvedValue('ok');
 
     // Act
-    const report = await runDebugCommands();
+    const report = await runDebugCommands(['cmd']);
 
     // Assert
     expect(report).toContain('boom');
-    expect(report).toContain('ok');
   });
 
-  it('should_mark_probe_timed_out_when_command_hangs', async () => {
+  it('should_mark_command_timed_out_when_it_hangs', async () => {
     // Arrange
     vi.useFakeTimers();
     mockExecute.mockReturnValue(new Promise<string>(() => {}));
 
     // Act
-    const pending = runDebugCommands();
-    for (let i = 0; i < DEBUG_COMMANDS.length; i++) {
+    const pending = runDebugCommands(['slow1', 'slow2']);
+    for (let i = 0; i < 2; i++) {
       await vi.advanceTimersByTimeAsync(DEBUG_COMMAND_TIMEOUT);
     }
     const report = await pending;
 
     // Assert
-    expect(report.match(new RegExp(DEBUG_TIMED_OUT, 'g'))).toHaveLength(DEBUG_COMMANDS.length);
+    expect(report.match(new RegExp(DEBUG_TIMED_OUT, 'g'))).toHaveLength(2);
   });
 });

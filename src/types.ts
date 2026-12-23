@@ -1,7 +1,8 @@
 // The plugin's state-machine states. The happy path is a linear flow:
 // Idle -> CheckingInstall -> Installing -> CheckingServer -> StartingServer
-// -> Ready. Debug mode branches through Debugging -> Debug and never enters
-// the install/server flow. Error can be entered from any state (see setError
+// -> Ready. Developer-only debug diagnostics branch through Debugging -> Debug
+// (enabled by DEBUG_ENABLED in config/debug.ts) and never enter the
+// install/server flow. Error can be entered from any state (see setError
 // in state.ts), and Ready is the terminal "serving" state. String values are
 // used (rather than numeric) so they read clearly in logs and map cleanly to
 // STATUS_MESSAGES.

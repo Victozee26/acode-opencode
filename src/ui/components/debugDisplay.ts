@@ -1,17 +1,15 @@
 import {
   DEBUG_COPY_LABEL,
   DEBUG_HINT,
-  DEBUG_RUN_AGAIN_LABEL,
   DEBUG_TITLE,
 } from '../../config/debug';
 import { createContainer } from './container';
 
 /**
- * Build the debug-mode diagnostics view: heading, hint, scrollable command
- * output and Copy / Run again actions. Copy reads the live `<pre>` text at
- * click time so it always carries the latest diagnostic output.
+ * Build the developer-only diagnostics view: heading, hint, scrollable command
+ * output and a Copy action. Copy reads the live `<pre>` text at click time.
  */
-export function createDebugDisplay(output: string, onRunAgain: () => void): HTMLElement {
+export function createDebugDisplay(output: string): HTMLElement {
   const wrapper = createContainer('opencode-debug');
 
   const heading = document.createElement('h3');
@@ -39,12 +37,6 @@ export function createDebugDisplay(output: string, onRunAgain: () => void): HTML
     navigator.clipboard.writeText(pre.textContent ?? '');
   });
   buttonRow.appendChild(copyBtn);
-
-  const rerunBtn = document.createElement('button');
-  rerunBtn.textContent = DEBUG_RUN_AGAIN_LABEL;
-  rerunBtn.className = 'opencode-btn opencode-debug-rerun';
-  rerunBtn.addEventListener('click', onRunAgain);
-  buttonRow.appendChild(rerunBtn);
 
   wrapper.appendChild(buttonRow);
 

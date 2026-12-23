@@ -4,3 +4,6 @@ dist.zip
 dist
 pnpm-lock.yaml
 opencode.json
+debug.local.json
+dist-debug
+dist-debug.zip

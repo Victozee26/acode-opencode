@@ -38,24 +38,14 @@
   gap: 12px;
 }
 
-.opencode-debug-copy,
-.opencode-debug-rerun {
+.opencode-debug-copy {
   padding: 10px 24px;
   border-radius: 6px;
   font-size: 14px;
   font-weight: 500;
   line-height: 1;
   white-space: nowrap;
-}
-
-.opencode-debug-copy {
   background: var(--primary-color, #06f);
   color: var(--button-text-color, #fff);
   border: none;
-}
-
-.opencode-debug-rerun {
-  background: transparent;
-  color: var(--text-color, #ccc);
-  border: 1px solid var(--border-color, #444);
 }

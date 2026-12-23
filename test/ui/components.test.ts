@@ -461,22 +461,16 @@ describe('debug state rendering', () => {
     expect(document.querySelector('.opencode-spinner-label')!.textContent).toContain('diagnostics');
   });
 
-  it('should_invoke_onDebug_when_Run_Diagnostics_menu_item_clicked', async () => {
+  it('should_not_expose_debug_action_in_header_menu', async () => {
     // Arrange
     const { initUiPage, render } = await loadFreshUi();
     initUiPage({ body: document.body } as any);
-    const onDebug = vi.fn();
-    render(
-      AppState.Idle,
-      { currentState: AppState.Idle, error: null },
-      { ...makeActions(), onDebug },
-    );
 
     // Act
-    document.querySelector<HTMLButtonElement>('[data-action-id="debug"]')!.click();
+    render(AppState.Idle, { currentState: AppState.Idle, error: null }, makeActions());
 
     // Assert
-    expect(onDebug).toHaveBeenCalledTimes(1);
+    expect(document.querySelector('[data-action-id="debug"]')).toBeNull();
   });
 });
 
